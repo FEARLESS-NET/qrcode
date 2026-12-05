@@ -99,7 +99,7 @@ export function NavbarDefault() {
             <div className="w-14 h-14 rounded-2xl p-[2px] bg-gradient-to-br from-[#FFF3B0] via-[#FFD700] to-[#B8860B] shadow-[0_0_30px_rgba(255,215,0,0.5)]">
               <img
                 className="rounded-2xl w-full h-full object-cover bg-black"
-                src="/OLIMJON.jpg"
+                src="/olimjon g'.png"
                 alt="OLIMJON G' logo"
               />
             </div>
