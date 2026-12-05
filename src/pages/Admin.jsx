@@ -2,9 +2,9 @@
  * ADMIN PAGE – ADMIN PANEL
  * Tablar: Menu, Stollar, Bronlar, Zakazlar, Hisobotlar.
  * Menu: CRUD (rasm yuklash URL yoki fayl). Retsept o'rniga gramm va porsiya kiritiladi.
- * Stollar: qo'shish, o'chirish, band/bo'sh qilish.
+ * Stollar: qo'shish (QR avtomatik), o'chirish, band/bo'sh qilish, QR yuklab olish.
  * Bronlar: ko'rish, tasdiqlash, bekor qilish, yakunlanganlarni o'chirish.
- * Zakazlar: holatini o'zgartirish (pending→confirmed→preparing→ready), chek chop etish.
+ * Zakazlar: qabul qilish yoki bekor qilish, dine-in zakazlarda stol raqami, chek chop etish.
  * Hisobotlar: kunlik statistikani ko'rish, reset qilish, o'chirish.
  * JWT autentifikatsiya (token localStorage da saqlanadi).
  */
@@ -315,19 +315,26 @@ const Admin = () => {
     setEditingId(menu._id);
   };
 
+  // Yangi stol qo'shish: backend QR kodni avtomatik yaratadi
   const handleTableSubmit = async (e) => {
     e.preventDefault();
     try {
-      await axiosInstance.post("/tables", tableForm);
+      await axiosInstance.post("/tables", {
+        number: Number(tableForm.number),
+        capacity: Number(tableForm.capacity),
+        location: tableForm.location,
+      });
       setTableForm({ number: "", capacity: "", location: "" });
       getTables();
-    } catch (err) { alert(err.response?.data?.message || "Xatolik"); }
+    } catch (err) {
+      alert("❌ " + (err.response?.data?.message || "Stol qo'shishda xatolik"));
+    }
   };
 
   const handleTableDelete = async (id) => {
-    if (window.confirm("Stolni o'chirasizmi?")) {
+    if (window.confirm("Stolni o'chirasizmi? Uning QR kodi ishlamay qoladi.")) {
       try { await axiosInstance.delete(`/tables/${id}`); getTables(); }
-      catch (err) { console.error(err); }
+      catch (err) { alert("❌ " + (err.response?.data?.message || "Xatolik")); }
     }
   };
 
@@ -406,8 +413,6 @@ const Admin = () => {
     pending: "⏳ Kutilmoqda",
     confirmed: "✅ Tasdiqlandi",
     cancelled: "❌ Bekor",
-    preparing: "👨‍🍳 Tayyorlanmoqda",
-    ready: "🎉 Tayyor",
   };
 
   const diningAreaMap = {
@@ -581,7 +586,7 @@ const Admin = () => {
               </div>
             </form>
 
-            <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-6">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4 sm:gap-6">
               {menus.map((menu) => (
                 <div key={menu._id} className="card-luxe group overflow-hidden hover:scale-[1.015] transition-transform">
                   <div className="relative h-36 sm:h-56 overflow-hidden">
@@ -636,23 +641,59 @@ const Admin = () => {
             <form onSubmit={handleTableSubmit} className="card-luxe p-6 mb-10">
               <h3 className={`font-display font-extrabold text-2xl mb-6 ${goldText}`}>➕ Yangi Stol</h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div><label className={labelCls}>Stol raqami</label><input value={tableForm.number} onChange={(e) => setTableForm({ ...tableForm, number: e.target.value })} type="number" required placeholder="1" className={inputSmCls} /></div>
-                <div><label className={labelCls}>Sig'im (kishi)</label><input value={tableForm.capacity} onChange={(e) => setTableForm({ ...tableForm, capacity: e.target.value })} type="number" required placeholder="4" className={inputSmCls} /></div>
+                <div><label className={labelCls}>Stol raqami</label><input value={tableForm.number} onChange={(e) => setTableForm({ ...tableForm, number: e.target.value })} type="number" min="1" required placeholder="1" className={inputSmCls} /></div>
+                <div><label className={labelCls}>Sig'im (kishi)</label><input value={tableForm.capacity} onChange={(e) => setTableForm({ ...tableForm, capacity: e.target.value })} type="number" min="1" required placeholder="4" className={inputSmCls} /></div>
                 <div><label className={labelCls}>Joylashuv</label><input value={tableForm.location} onChange={(e) => setTableForm({ ...tableForm, location: e.target.value })} placeholder="Ichki zal" className={inputSmCls} /></div>
               </div>
               <button type="submit" className={`mt-6 px-10 py-3.5 rounded-2xl ${goldGrad} text-black font-black hover:scale-105 hover:shadow-[0_0_30px_rgba(255,215,0,0.5)] transition-all`}>Stol Qo'shish</button>
+              <p className="text-xs text-gray-300 mt-3">Stol qo'shilganda uning QR kodi avtomatik yaratiladi.</p>
             </form>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {tables.map((table) => (
                 <div key={table._id} className={`relative rounded-2xl border-2 p-5 transition-all ${table.isAvailable ? "border-green-400/50 bg-green-500/10" : "border-red-400/50 bg-red-500/10"}`}>
                   <div className="flex justify-between items-start">
-                    <div><p className="font-display text-3xl font-extrabold text-[#FFD700]">#{table.number}</p><p className="text-white text-sm font-semibold mt-1">{table.capacity} kishi</p>{table.location && <p className="text-[#F5E6B8] text-xs font-medium">{table.location}</p>}</div>
+                    <div>
+                      <p className="font-display text-3xl font-extrabold text-[#FFD700]">#{table.number}</p>
+                      <p className="text-white text-sm font-semibold mt-1">{table.capacity} kishi</p>
+                      {table.location && <p className="text-[#F5E6B8] text-xs font-medium">{table.location}</p>}
+                    </div>
                     <span className={`w-3.5 h-3.5 rounded-full mt-1 ${table.isAvailable ? "bg-green-400 shadow-[0_0_12px_rgba(74,222,128,0.8)]" : "bg-red-500 shadow-[0_0_12px_rgba(248,113,113,0.8)]"}`} />
                   </div>
+
+                  {table.qrCode ? (
+                    <div className="mt-4 flex flex-col items-center gap-2">
+                      <img
+                        src={table.qrCode}
+                        alt={`Stol ${table.number} QR`}
+                        className="w-32 h-32 bg-white p-2 rounded-xl"
+                      />
+                      <a
+                        href={table.qrCode}
+                        download={`stol-${table.number}.png`}
+                        className="text-xs text-[#FFD700] underline font-bold"
+                      >
+                        📥 QR yuklab olish
+                      </a>
+                      <p className="text-[10px] text-gray-300 break-all text-center">{table.qrUrl}</p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-gray-400 mt-4 text-center">QR tayyorlanmoqda...</p>
+                  )}
+
                   <div className="flex gap-2 mt-4">
-                    <button onClick={() => toggleTableAvailability(table)} className={`flex-1 py-2.5 rounded-xl text-xs font-extrabold border transition-all ${table.isAvailable ? "border-red-400/60 text-red-300 hover:bg-red-500 hover:text-white" : "border-green-400/60 text-green-300 hover:bg-green-500 hover:text-black"}`}>{table.isAvailable ? "Band qilish" : "Bo'shatish"}</button>
-                    <button onClick={() => handleTableDelete(table._id)} className="px-3 py-2.5 rounded-xl border border-red-400/50 text-red-300 text-xs hover:bg-red-500 hover:text-white transition-all">✕</button>
+                    <button
+                      onClick={() => toggleTableAvailability(table)}
+                      className={`flex-1 py-2.5 rounded-xl text-xs font-extrabold border transition-all ${table.isAvailable ? "border-red-400/60 text-red-300 hover:bg-red-500 hover:text-white" : "border-green-400/60 text-green-300 hover:bg-green-500 hover:text-black"}`}
+                    >
+                      {table.isAvailable ? "Band qilish" : "Bo'shatish"}
+                    </button>
+                    <button
+                      onClick={() => handleTableDelete(table._id)}
+                      className="px-3 py-2.5 rounded-xl border border-red-400/50 text-red-300 text-xs hover:bg-red-500 hover:text-white transition-all"
+                    >
+                      ✕
+                    </button>
                   </div>
                 </div>
               ))}
@@ -716,54 +757,60 @@ const Admin = () => {
               {orders.length === 0 ? (
                 <p className="text-gray-100 text-center py-20 text-xl font-medium">Hali zakaz yo'q</p>
               ) : (
-                orders.map((o) => (
-                  <div key={o._id} className="card-luxe p-5">
-                    <div className="flex flex-col sm:flex-row justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-3 flex-wrap">
-                          <h3 className="font-display font-extrabold text-2xl text-[#FFE27A]">{o.customerName}</h3>
-                          <span className={`text-xs px-3 py-1 rounded-full border font-bold ${statusColor[o.status]}`}>{statusLabel[o.status]}</span>
-                          <span className="text-xs px-3 py-1 rounded-full border border-[#FFD700]/50 text-[#FFE27A] bg-[#FFD700]/10 font-bold">{deliveryTypeMap[o.deliveryType] || o.deliveryType}</span>
+                orders.map((o) => {
+                  const isDineIn = o.deliveryType === "dine-in" && o.tableNumber;
+                  return (
+                    <div
+                      key={o._id}
+                      className={`card-luxe p-5 ${isDineIn ? "border-l-4 border-l-[#FFD700]" : ""}`}
+                    >
+                      {isDineIn && (
+                        <div className="mb-3 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FFD700]/15 border border-[#FFD700]/60">
+                          <span className="font-display text-2xl font-extrabold text-[#FFD700]">🪑 STOL #{o.tableNumber}</span>
+                          {o.tableLocation && <span className="text-xs text-[#F5E6B8] font-semibold">📍 {o.tableLocation}</span>}
                         </div>
-                        <p className="text-white/90 text-sm font-medium">📞 {o.phone}</p>
-                        {o.deliveryType === "dine-in" && o.tableNumber && (
-                          <p className="text-[#FFD700] text-sm font-semibold">🪑 Stol #{o.tableNumber} {o.tableLocation ? `📍 ${o.tableLocation}` : ''}</p>
-                        )}
-                        {o.deliveryType === "delivery" && o.address && <p className="text-white/90 text-sm font-medium">📍 {o.address}</p>}
-                        {o.deliveryType === "takeaway" && <p className="text-white/90 text-sm font-medium">🥡 Olib ketish</p>}
-                        <div className="mt-2 space-y-1">
-                          {o.items?.map((item, idx) => (<p key={idx} className="text-white text-sm font-medium">• {item.name} x{item.quantity} — {(item.price * item.quantity).toLocaleString()} so'm</p>))}
+                      )}
+
+                      <div className="flex flex-col sm:flex-row justify-between gap-4">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <h3 className="font-display font-extrabold text-2xl text-[#FFE27A]">{o.customerName}</h3>
+                            <span className={`text-xs px-3 py-1 rounded-full border font-bold ${statusColor[o.status]}`}>{statusLabel[o.status]}</span>
+                            <span className="text-xs px-3 py-1 rounded-full border border-[#FFD700]/50 text-[#FFE27A] bg-[#FFD700]/10 font-bold">{deliveryTypeMap[o.deliveryType] || o.deliveryType}</span>
+                          </div>
+                          <p className="text-white/90 text-sm font-medium">📞 {o.phone}</p>
+                          {o.deliveryType === "delivery" && o.address && <p className="text-white/90 text-sm font-medium">📍 {o.address}</p>}
+                          {o.deliveryType === "takeaway" && <p className="text-white/90 text-sm font-medium">🥡 Olib ketish</p>}
+                          <div className="mt-2 space-y-1">
+                            {o.items?.map((item, idx) => (
+                              <p key={idx} className="text-white text-sm font-medium">• {item.name} x{item.quantity} — {(item.price * item.quantity).toLocaleString()} so'm</p>
+                            ))}
+                          </div>
+                          <p className="text-[#FFD700] font-black mt-2">💰 Jami: {o.totalPrice?.toLocaleString()} so'm</p>
+                          {o.note && <p className="text-gray-200 text-xs">📝 {o.note}</p>}
                         </div>
-                        <p className="text-[#FFD700] font-black mt-2">💰 Jami: {o.totalPrice?.toLocaleString()} so'm</p>
-                        {o.note && <p className="text-gray-200 text-xs">📝 {o.note}</p>}
-                      </div>
 
-                      <div className="flex flex-col gap-2 items-start">
-                        {o.status === "pending" && (
-                          <button onClick={() => updateOrderStatus(o._id, "confirmed")} className="px-6 py-2.5 rounded-xl bg-green-500/20 border border-green-400/60 text-green-300 text-sm font-extrabold hover:bg-green-500 hover:text-black transition-all whitespace-nowrap">✅ Qabul</button>
-                        )}
-                        {o.status === "confirmed" && (
-                          <button onClick={() => updateOrderStatus(o._id, "preparing")} className="px-6 py-2.5 rounded-xl bg-blue-500/20 border border-blue-400/60 text-blue-300 text-sm font-extrabold hover:bg-blue-500 hover:text-white transition-all whitespace-nowrap">👨‍🍳 Tayyorlanmoqda</button>
-                        )}
-                        {o.status === "preparing" && (
-                          <button onClick={() => updateOrderStatus(o._id, "ready")} className="px-6 py-2.5 rounded-xl bg-cyan-500/20 border border-cyan-400/60 text-cyan-300 text-sm font-extrabold hover:bg-cyan-400 hover:text-black transition-all whitespace-nowrap">🎉 Tayyor</button>
-                        )}
-                        {o.status !== "cancelled" && o.status !== "ready" && (
-                          <button onClick={() => updateOrderStatus(o._id, "cancelled")} className="px-6 py-2.5 rounded-xl bg-red-500/20 border border-red-400/60 text-red-300 text-sm font-extrabold hover:bg-red-500 hover:text-white transition-all whitespace-nowrap">❌ Bekor</button>
-                        )}
+                        <div className="flex flex-col gap-2 items-start">
+                          {o.status === "pending" && (
+                            <button onClick={() => updateOrderStatus(o._id, "confirmed")} className="px-6 py-2.5 rounded-xl bg-green-500/20 border border-green-400/60 text-green-300 text-sm font-extrabold hover:bg-green-500 hover:text-black transition-all whitespace-nowrap">✅ Qabul</button>
+                          )}
+                          {o.status !== "cancelled" && o.status !== "ready" && (
+                            <button onClick={() => updateOrderStatus(o._id, "cancelled")} className="px-6 py-2.5 rounded-xl bg-red-500/20 border border-red-400/60 text-red-300 text-sm font-extrabold hover:bg-red-500 hover:text-white transition-all whitespace-nowrap">❌ Bekor</button>
+                          )}
 
-                        {o.status === "ready" && (
-                          <button
-                            onClick={() => handlePrintReceipt(o._id)}
-                            className="px-6 py-2.5 rounded-xl bg-[#FFD700]/20 border border-[#FFD700]/60 text-[#FFD700] text-sm font-extrabold hover:bg-[#FFD700] hover:text-black transition-all whitespace-nowrap flex items-center gap-2 animate-pulse"
-                          >
-                            🧾 Chek chiqarish
-                          </button>
-                        )}
+                          {o.status === "ready" && (
+                            <button
+                              onClick={() => handlePrintReceipt(o._id)}
+                              className="px-6 py-2.5 rounded-xl bg-[#FFD700]/20 border border-[#FFD700]/60 text-[#FFD700] text-sm font-extrabold hover:bg-[#FFD700] hover:text-black transition-all whitespace-nowrap flex items-center gap-2 animate-pulse"
+                            >
+                              🧾 Chek chiqarish
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

@@ -1,19 +1,15 @@
 /**
  * ORDER PAGE – ZAKAZ QILISH SAHIFASI
- * Chapda: savat (cart) + zakaz formasi. O'ngda: menyu (kategoriyalar) – qo'shish/ayirish.
- * Forma: Ism, telefon, yetkazib berish turi (dine-in, takeaway, delivery).
- * Dine-in da stol tanlash (real-time mavjudlik).
- * Delivery da manzil va lokatsiyani avtomatik aniqlash.
- * Telegram ulanish (token orqali).
- * Zakaz yuborilganda PaymentModal ochiladi.
- * Muvaffaqiyatli to'lovdan so'ng zakaz saqlanadi va hisobot yangilanadi.
- * Telefonda avval menyu, keyin zakaz formasi chiqadi.
+ * QR orqali kirilganda (?table=N) stol avtomatik aniqlanadi va zakaz "dine-in" bo'ladi.
+ * QR orqali kirilmasa: Olib ketish yoki Yetkazish tanlanadi.
+ * Chapda: savat + zakaz formasi. O'ngda: menyu (kategoriyalar).
+ * Telegram ulanish (token orqali). Zakaz yuborilganda to'g'ridan-to'g'ri qabul qilinadi (online to'lovsiz).
  */
 import React, { useEffect, useState, useMemo } from "react";
 import { axiosInstance } from "../api/axios";
-import PaymentModal from "../components/PaymentModal";
+import { getCurrentTable } from "../utils/table";
 
-const BASE_URL = import.meta.env.VITE_API_URL?.replace('/api/v1', '') || 'https://backend-4-9otm.onrender.com';
+const BASE_URL = import.meta.env.VITE_API_URL?.replace("/api/v1", "") || "https://backend-4-9otm.onrender.com";
 const NO_IMAGE_URL = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect width='100%25' height='100%25' fill='%231a1a1a'/%3E%3Ctext x='50%25' y='50%25' fill='%23888' font-family='sans-serif' font-size='20' text-anchor='middle' dominant-baseline='middle'%3ERasm yo'q%3C/text%3E%3C/svg%3E";
 
 /* Qayta ishlatiladigan stillar (oltin + qora) */
@@ -26,9 +22,11 @@ const inputCls =
 const goldGrad = "bg-gradient-to-r from-[#FFF3B0] via-[#FFD700] to-[#B8860B]";
 
 const Order = () => {
+  // QR linkdan stol raqami (bir marta o'qiladi)
+  const [tableNumber] = useState(() => getCurrentTable());
+  const isTableOrder = !!tableNumber;
+
   const [menus, setMenus] = useState([]);
-  const [tables, setTables] = useState([]);
-  const [loadingTables, setLoadingTables] = useState(true);
   const [cart, setCart] = useState([]);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
@@ -36,10 +34,7 @@ const Order = () => {
   const [location, setLocation] = useState(null);
   const [locationError, setLocationError] = useState("");
   const [locationLoading, setLocationLoading] = useState(false);
-  const [showPayment, setShowPayment] = useState(false);
-  const [currentOrderId, setCurrentOrderId] = useState(null);
-  const [paymentMethod, setPaymentMethod] = useState(null);
-  const [lastOrder, setLastOrder] = useState(null);
+  const [activeCategory, setActiveCategory] = useState("Barchasi");
 
   const [telegramLinked, setTelegramLinked] = useState(() => !!localStorage.getItem("telegramId"));
   const [telegramLinking, setTelegramLinking] = useState(false);
@@ -48,42 +43,33 @@ const Order = () => {
   const [form, setForm] = useState({
     customerName: "",
     phone: "",
-    deliveryType: "dine-in",
+    deliveryType: isTableOrder ? "dine-in" : "takeaway",
     address: "",
-    tableNumber: "",
-    tableLocation: "",
     note: "",
   });
 
   useEffect(() => {
-    const fetchData = async () => {
+    const fetchMenus = async () => {
       try {
-        setLoadingTables(true);
-        const [menusRes, tablesRes] = await Promise.all([
-          axiosInstance.get("/menus"),
-          axiosInstance.get("/tables")
-        ]);
-        setMenus(Array.isArray(menusRes.data.menus) ? menusRes.data.menus : []);
-        setTables(Array.isArray(tablesRes.data.tables) ? tablesRes.data.tables : []);
+        const res = await axiosInstance.get("/menus");
+        setMenus(Array.isArray(res.data.menus) ? res.data.menus : []);
       } catch (err) {
-        console.error("❌ Ma'lumotlarni yuklash xatosi:", err);
+        console.error("❌ Menyuni yuklash xatosi:", err);
         setError("Ma'lumotlarni yuklashda xatolik yuz berdi");
-      } finally {
-        setLoadingTables(false);
       }
     };
-    fetchData();
+    fetchMenus();
   }, []);
 
   const getImageUrl = (imagePath) => {
     if (!imagePath) return NO_IMAGE_URL;
-    if (imagePath.startsWith('http')) {
-      if (imagePath.includes('images.unsplash.com')) {
-        return imagePath.includes('?') ? `${imagePath}&fm=webp` : `${imagePath}?fm=webp`;
+    if (imagePath.startsWith("http")) {
+      if (imagePath.includes("images.unsplash.com")) {
+        return imagePath.includes("?") ? `${imagePath}&fm=webp` : `${imagePath}?fm=webp`;
       }
       return imagePath;
     }
-    if (imagePath.startsWith('/uploads/')) {
+    if (imagePath.startsWith("/uploads/")) {
       return `${BASE_URL}${imagePath}`;
     }
     return `${BASE_URL}/uploads/${imagePath}`;
@@ -102,7 +88,9 @@ const Order = () => {
         const geo = { type: "Point", coordinates: [longitude, latitude] };
         setLocation(geo);
         try {
-          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=uz`);
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=uz`
+          );
           const data = await res.json();
           const address = data?.display_name || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
           setForm((f) => ({ ...f, address }));
@@ -113,9 +101,11 @@ const Order = () => {
           setLocationLoading(false);
         }
       },
-      (error) => {
-        console.warn("Lokatsiya olish rad etildi:", error.message);
-        setLocationError("Lokatsiyaga ruxsat berilmadi. Brauzer sozlamalaridan ruxsat bering yoki manzilni qo'lda kiriting.");
+      (err) => {
+        console.warn("Lokatsiya olish rad etildi:", err.message);
+        setLocationError(
+          "Lokatsiyaga ruxsat berilmadi. Brauzer sozlamalaridan ruxsat bering yoki manzilni qo'lda kiriting."
+        );
         setLocationLoading(false);
       },
       { enableHighAccuracy: true, timeout: 10000 }
@@ -133,6 +123,7 @@ const Order = () => {
       const token = linkData.token;
       const botUsername = botData.username;
       window.open(`https://t.me/${botUsername}?start=${token}`, "_blank");
+
       let attempts = 0;
       const maxAttempts = 40;
       const intervalId = setInterval(async () => {
@@ -198,60 +189,59 @@ const Order = () => {
     }, {});
   }, [menus]);
 
-  const handleTableChange = (e) => {
-    const selectedNumber = e.target.value;
-    const selectedTable = tables.find(t => t.number === parseInt(selectedNumber));
-    setForm({
-      ...form,
-      tableNumber: selectedNumber,
-      tableLocation: selectedTable?.location || "",
-    });
-  };
+  const categories = Object.keys(groupedMenus);
+  const visibleCategories = activeCategory === "Barchasi"
+    ? categories
+    : categories.filter((c) => c === activeCategory);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (cart.length === 0) return setError("Kamida bitta taom tanlang!");
-    if (form.deliveryType === "dine-in" && !form.tableNumber) {
-      return setError("Dine-in uchun stol raqamini tanlang!");
-    }
-    if (form.deliveryType === "delivery" && !form.address.trim()) {
+    if (!isTableOrder && form.deliveryType === "delivery" && !form.address.trim()) {
       return setError("Yetkazish uchun manzil kiritilishi shart!");
     }
+
     setLoading(true);
     setError("");
     try {
-      let locationData = location || { type: "Point", coordinates: [0, 0] };
       const orderData = {
-        ...form,
-        phone: form.deliveryType === "dine-in" ? (form.phone?.trim() || "restoran-mijozi") : form.phone,
-        items: cart,
+        customerName: form.customerName.trim(),
+        phone: isTableOrder ? "restoran-mijozi" : form.phone.trim(),
+        deliveryType: isTableOrder ? "dine-in" : form.deliveryType,
+        address: !isTableOrder && form.deliveryType === "delivery" ? form.address.trim() : "",
+        note: form.note.trim(),
+        items: cart.map((i) => ({
+          menuItem: i.menuItem,
+          name: i.name,
+          price: i.price,
+          quantity: i.quantity,
+        })),
         totalPrice,
-        tableNumber: form.deliveryType === "dine-in" ? parseInt(form.tableNumber) : null,
-        tableLocation: form.tableLocation || null,
-        location: locationData,
-        paymentStatus: 'pending',
-        telegramId: localStorage.getItem('telegramId') || null,
+        tableNumber: isTableOrder ? tableNumber : null,
+        location: location || { type: "Point", coordinates: [0, 0] },
+        paymentStatus: "pending",
+        paymentMethod: "cash",
+        telegramId: localStorage.getItem("telegramId") || null,
       };
-      const res = await axiosInstance.post("/orders", orderData);
-      setCurrentOrderId(res.data.order._id);
-      setLastOrder(res.data.order);
-      setShowPayment(true);
+
+      await axiosInstance.post("/orders", orderData);
+
       setCart([]);
-      setForm({ customerName: "", phone: "", deliveryType: "dine-in", address: "", tableNumber: "", tableLocation: "", note: "" });
+      setForm({
+        customerName: "",
+        phone: "",
+        deliveryType: isTableOrder ? "dine-in" : "takeaway",
+        address: "",
+        note: "",
+      });
+      setSuccess(true);
+      setTimeout(() => setSuccess(false), 5000);
     } catch (err) {
       setError(err.response?.data?.message || "Xatolik yuz berdi");
     } finally {
       setLoading(false);
     }
   };
-
-  const handlePaymentSuccess = (method) => {
-    setPaymentMethod(method);
-    setSuccess(true);
-    setTimeout(() => setSuccess(false), 5000);
-  };
-
-  const availableTables = tables.filter(table => table.isAvailable);
 
   return (
     <div className="relative min-h-screen overflow-hidden text-white px-3 sm:px-6 lg:px-10 py-24 sm:py-28">
@@ -303,12 +293,6 @@ const Order = () => {
 
         {/* SARLAVHA */}
         <div className="text-center mb-10 sm:mb-14">
-          <div className="inline-flex items-center gap-3 px-5 py-2.5 rounded-full border border-[#FFD700]/50 bg-[#FFD700]/10 backdrop-blur-xl mb-5">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#FFD700] shadow-[0_0_10px_#FFD700] animate-pulse"></div>
-            <span className="text-[#FFE27A] uppercase tracking-[0.4em] text-[11px] font-black">
-              Online Xizmat
-            </span>
-          </div>
           <h1 className="font-display text-4xl sm:text-7xl font-extrabold uppercase tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-[#FFF3B0] via-[#FFD700] to-[#E0A100] drop-shadow-[0_0_40px_rgba(255,215,0,0.35)]">
             Online Zakaz
           </h1>
@@ -318,6 +302,13 @@ const Order = () => {
           <p className="mt-3 text-white text-base sm:text-lg font-medium tracking-wider [text-shadow:0_2px_6px_rgba(0,0,0,0.9)]">
             Taomlarni tanlang va buyurtma bering
           </p>
+
+          {isTableOrder && (
+            <div className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FFD700]/15 border border-[#FFD700]/60">
+              <span className="font-display text-xl font-extrabold text-[#FFD700]">🪑 Stol #{tableNumber}</span>
+            </div>
+          )}
+
           {locationError && <p className="text-[#FFE27A] text-xs mt-3 font-semibold">⚠️ {locationError}</p>}
           {location && !locationError && <p className="text-green-400 text-xs mt-3 font-semibold">✅ Lokatsiya aniqlandi</p>}
         </div>
@@ -393,78 +384,48 @@ const Order = () => {
                   />
                 </div>
 
-                {form.deliveryType !== "dine-in" && (
-                  <div>
-                    <label className={labelCls}>Telefon</label>
-                    <input
-                      name="phone"
-                      value={form.phone}
-                      onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                      placeholder="+998 90 000 00 00"
-                      required
-                      className={inputCls}
-                    />
-                    <p className="text-[11px] text-gray-300 mt-1.5">📱 Yetkazish uchun aloqa telefon raqami</p>
-                  </div>
+                {/* Stol QR orqali aniqlanmagan bo'lsa: telefon va tur tanlash */}
+                {!isTableOrder && (
+                  <>
+                    <div>
+                      <label className={labelCls}>Telefon</label>
+                      <input
+                        name="phone"
+                        value={form.phone}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                        placeholder="+998 90 000 00 00"
+                        required
+                        className={inputCls}
+                      />
+                      <p className="text-[11px] text-gray-300 mt-1.5">📱 Aloqa telefon raqami</p>
+                    </div>
+
+                    <div>
+                      <label className={labelCls}>Tur</label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {[
+                          { val: "takeaway", label: "🥡 Olib ketish" },
+                          { val: "delivery", label: "🚚 Yetkazish" },
+                        ].map((opt) => (
+                          <button
+                            key={opt.val}
+                            type="button"
+                            onClick={() => setForm({ ...form, deliveryType: opt.val, address: "" })}
+                            className={`py-2.5 rounded-xl text-xs font-extrabold border transition-all duration-300 ${
+                              form.deliveryType === opt.val
+                                ? `${goldGrad} border-[#FFD700] text-black shadow-[0_0_20px_rgba(255,215,0,0.5)]`
+                                : "border-[#FFD700]/30 bg-black/60 text-[#F5E6B8] hover:border-[#FFD700] hover:text-[#FFD700]"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
                 )}
 
-                <div>
-                  <label className={labelCls}>Tur</label>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[{ val: "dine-in", label: "🍽 Restoran" }, { val: "takeaway", label: "🥡 Olib ketish" }, { val: "delivery", label: "🚚 Yetkazish" }].map((opt) => (
-                      <button
-                        key={opt.val}
-                        type="button"
-                        onClick={() => setForm({ ...form, deliveryType: opt.val, address: "", tableNumber: "", tableLocation: "" })}
-                        className={`py-2.5 rounded-xl text-xs font-extrabold border transition-all duration-300 ${
-                          form.deliveryType === opt.val
-                            ? `${goldGrad} border-[#FFD700] text-black shadow-[0_0_20px_rgba(255,215,0,0.5)]`
-                            : "border-[#FFD700]/30 bg-black/60 text-[#F5E6B8] hover:border-[#FFD700] hover:text-[#FFD700]"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {form.deliveryType === "dine-in" && (
-                  <div>
-                    <label className={labelCls}>🪑 Stol raqami *</label>
-                    {loadingTables ? (
-                      <div className={`${inputCls} text-gray-300`}>⏳ Stollar yuklanmoqda...</div>
-                    ) : (
-                      <>
-                        <select
-                          name="tableNumber"
-                          value={form.tableNumber}
-                          onChange={handleTableChange}
-                          required
-                          className={`${inputCls} appearance-none cursor-pointer`}
-                        >
-                          <option value="" className="bg-black text-gray-300">🔍 Stol tanlang...</option>
-                          {availableTables.length > 0 ? (
-                            availableTables.map((table) => (
-                              <option key={table._id} value={table.number} className="bg-black text-white py-2">
-                                🪑 #{table.number} — {table.capacity} kishi {table.location ? `📍 ${table.location}` : ''}
-                              </option>
-                            ))
-                          ) : (
-                            <option value="" disabled className="bg-black text-red-400">⚠️ Hozircha bo'sh stol yo'q</option>
-                          )}
-                        </select>
-                        {form.tableNumber && (
-                          <div className="mt-2 flex items-center gap-2 p-2 rounded-lg bg-green-500/15 border border-green-400/40 text-green-300 text-xs font-semibold">
-                            <span>✅</span>
-                            <span>Stol #{form.tableNumber} tanlandi</span>
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {form.deliveryType === "delivery" && (
+                {!isTableOrder && form.deliveryType === "delivery" && (
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className={`${labelCls} !mb-0`}>Manzil *</label>
@@ -535,6 +496,25 @@ const Order = () => {
 
           {/* ===== O'NG: TAOMLAR ===== */}
           <div className="order-1 lg:order-2 lg:col-span-2 space-y-8">
+            {categories.length > 0 && (
+              <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1">
+                {["Barchasi", ...categories].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setActiveCategory(cat)}
+                    className={`shrink-0 px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold uppercase tracking-wider border transition-all duration-300 ${
+                      activeCategory === cat
+                        ? `${goldGrad} border-[#FFD700] text-black shadow-[0_0_20px_rgba(255,215,0,0.5)]`
+                        : "border-[#FFD700]/30 bg-black/60 text-[#F5E6B8] hover:border-[#FFD700] hover:text-[#FFD700]"
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {Object.keys(groupedMenus).length === 0 ? (
               <div className="text-center text-gray-200 py-16 bg-black/60 backdrop-blur-xl rounded-3xl border border-[#FFD700]/30 p-10">
                 <div className="w-14 h-14 border-4 border-[#FFD700] border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
@@ -542,7 +522,7 @@ const Order = () => {
                 <p className="text-sm mt-2 text-gray-300">Iltimos, biroz kuting</p>
               </div>
             ) : (
-              Object.keys(groupedMenus).map((cat) => (
+              visibleCategories.map((cat) => (
                 <div key={cat}>
                   <div className="flex items-center gap-3 mb-4 border-b border-[#FFD700]/40 pb-3">
                     <span className="text-2xl">🍽</span>
@@ -634,7 +614,51 @@ const Order = () => {
         </div>
       </div>
 
-      <PaymentModal isOpen={showPayment} onClose={() => setShowPayment(false)} orderId={currentOrderId} totalPrice={totalPrice} onSuccess={handlePaymentSuccess} />
+      <style>{`
+        .ember-particle {
+          position: fixed;
+          bottom: -10px;
+          width: var(--size, 3px);
+          height: var(--size, 3px);
+          background: radial-gradient(circle, #FFF3B0, #FFD700);
+          border-radius: 50%;
+          pointer-events: none;
+          animation: floatUp linear infinite;
+          box-shadow: 0 0 10px rgba(255, 215, 0, 0.6);
+          z-index: 1;
+        }
+        @keyframes floatUp {
+          0% { transform: translateY(0) translateX(0) scale(1); opacity: 0; }
+          10% { opacity: 1; }
+          90% { opacity: 1; }
+          100% { transform: translateY(-110vh) translateX(var(--drift, 0px)) scale(0.3); opacity: 0; }
+        }
+        .divider-ikat {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+          width: 100%;
+          max-width: 300px;
+          margin: 0 auto;
+        }
+        .divider-ikat::before,
+        .divider-ikat::after {
+          content: '';
+          flex: 1;
+          height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(255, 215, 0, 0.6), transparent);
+        }
+        .ikat-node {
+          width: 8px;
+          height: 8px;
+          background: radial-gradient(circle, #FFF3B0, #FFD700);
+          border-radius: 50%;
+          display: inline-block;
+          box-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+          flex-shrink: 0;
+        }
+      `}</style>
     </div>
   );
 };

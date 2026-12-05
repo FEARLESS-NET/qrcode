@@ -34,7 +34,6 @@ const Reports = () => {
     if (!window.confirm(
       `⚠️ KUNLIK HISOBOTNI 0 GA TIKLASH!\n\n` +
       `📌 Barcha kunlik hisobot ko'rsatkichlari 0 ga tushadi\n` +
-      `📌 Order va Reservation ma'lumotlari O'ZGARMAYDI\n` +
       `📌 Bu amalni qaytarib bo'lmaydi!\n\n` +
       `Davom etasizmi?`
     )) return;
@@ -42,7 +41,7 @@ const Reports = () => {
     setResetting(true);
     try {
       const res = await axiosInstance.post("/reports/reset");
-      alert(`✅ ${res.data.message}`);
+      alert(`✅ ${res.data.message || "Kunlik hisobot 0 ga tushirildi"}`);
       getReports();
     } catch (err) {
       alert("❌ Xatolik: " + (err.response?.data?.message || err.message));
@@ -79,7 +78,7 @@ const Reports = () => {
 
     if (!window.confirm(
       `⚠️ BARCHA HISOBOTLARNI O'CHIRISH!\n\n` +
-      `📌 ${reports.length} ta hisobot o'chiriladi\n` +
+      `📌 ${totalReports} ta hisobot o'chiriladi\n` +
       `📌 Bu amalni qaytarib bo'lmaydi!\n\n` +
       `Davom etasizmi?`
     )) return;
@@ -118,11 +117,8 @@ const Reports = () => {
           <p className="text-gray-500 text-sm mt-1 font-bold">
             Jami: {totalReports} ta hisobot
           </p>
-          <p className="text-gray-600 text-xs mt-1">
-            💡 Hisobotlar zakaz yaratilganda avtomatik yangilanadi
-          </p>
-          <p className="text-green-400 text-xs mt-1 font-bold">
-            ✅ Reset faqat hisobotni 0 ga tushiradi (Order/Reservation o'zgarmaydi)
+          <p className="text-gray-500 text-xs mt-1">
+            💡 "Kunlik 0" bugungi hisobotni nolga tushiradi. Zakaz va bronlar o'chmaydi.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -141,13 +137,6 @@ const Reports = () => {
             {deleting ? "⏳..." : "🗑 Barchasini o'chirish"}
           </button>
         </div>
-      </div>
-
-      <div className="bg-green-500/10 border border-green-500/20 rounded-xl p-4 text-xs text-green-400 font-bold">
-        💡 <strong>Kunlik 0</strong> — faqat kunlik hisobot 0 ga tushadi.
-        <br />
-        📌 Order va Reservation ma'lumotlari <strong>O'ZGARMAYDI</strong> — faqat hisobot
-        ko'rsatkichlari 0 bo'ladi. Yangi zakaz tushganda hisobot qayta hisoblanadi.
       </div>
 
       {loading && (
@@ -225,14 +214,16 @@ const Reports = () => {
                   🔥 Eng ko'p sotilganlar
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {report.data.topItems.slice(0, 5).map((item, i) => (
-                    <span
-                      key={i}
-                      className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-gray-300 font-bold"
-                    >
-                      {item.name} ({item.quantity} dona)
-                    </span>
-                  ))}
+                  {[...report.data.topItems]
+                    .sort((a, b) => b.quantity - a.quantity)
+                    .map((item, i) => (
+                      <span
+                        key={i}
+                        className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-xs text-gray-300 font-bold"
+                      >
+                        {item.name} ({item.quantity} dona)
+                      </span>
+                    ))}
                 </div>
               </div>
             )}
@@ -258,16 +249,6 @@ const Reports = () => {
                   </span>
                 )
               ))}
-            </div>
-
-            <div className="mt-4 pt-3 border-t border-white/5 flex justify-end">
-              <button
-                onClick={() => handleDeleteReport(report._id, report.reportNumber)}
-                disabled={deleting}
-                className="text-red-400 hover:text-red-300 text-xs font-bold uppercase tracking-widest transition-all disabled:opacity-50"
-              >
-                🗑 Hisobotni o'chirish
-              </button>
             </div>
           </div>
         ))}
