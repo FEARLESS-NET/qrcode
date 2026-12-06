@@ -6,13 +6,40 @@
  * Chapda: savat + zakaz formasi. O'ngda: menyu (kategoriyalar).
  * Telegram ulanish (token orqali). Zakaz yuborilganda to'g'ridan-to'g'ri qabul qilinadi.
  */
+
 import React, { useEffect, useState, useMemo } from "react";
 import { axiosInstance } from "../api/axios";
-import { getCurrentTable } from "../utils/table";
 
-const BASE_URL = import.meta.env.VITE_API_URL?.replace("/api/v1", "") || "https://backend-4-9otm.onrender.com";
+const BASE_URL =
+  import.meta.env.VITE_API_URL?.replace("/api/v1", "") ||
+  "https://backend-4-9otm.onrender.com";
 
-const NO_IMAGE_URL = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect width='100%25' height='100%25' fill='%231a1a1a'/%3E%3Ctext x='50%25' y='50%25' fill='%23888' font-family='sans-serif' font-size='20' text-anchor='middle' dominant-baseline='middle'%3ERasm yo'q%3C/text%3E%3C/svg%3E";
+const NO_IMAGE_URL =
+  "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300'%3E%3Crect width='100%25' height='100%25' fill='%231a1a1a'/%3E%3Ctext x='50%25' y='50%25' fill='%23888' font-family='sans-serif' font-size='20' text-anchor='middle' dominant-baseline='middle'%3ERasm yo'q%3C/text%3E%3C/svg%3E";
+
+/**
+ * STOL RAQAMINI ANIQLASH
+ * Faqat URL dagi ?table=N orqali aniqlaydi.
+ * localStorage dagi eski stol raqamidan foydalanmaydi.
+ */
+const getTableNumberFromUrl = () => {
+  if (typeof window === "undefined") return null;
+
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get("table");
+
+  if (!raw || !/^\d+$/.test(raw)) {
+    return null;
+  }
+
+  const number = Number(raw);
+
+  if (!Number.isSafeInteger(number) || number <= 0) {
+    return null;
+  }
+
+  return number;
+};
 
 /* Qayta ishlatiladigan stillar */
 const panelCls =
@@ -24,12 +51,15 @@ const labelCls =
 const inputCls =
   "w-full bg-black/70 border border-[#FFD700]/30 rounded-xl px-4 py-3 outline-none text-white text-sm font-medium placeholder:text-gray-400 focus:border-[#FFD700] focus:shadow-[0_0_25px_rgba(255,215,0,0.3)] transition-all duration-300 hover:border-[#FFD700]/60";
 
-const goldGrad = "bg-gradient-to-r from-[#FFF3B0] via-[#FFD700] to-[#B8860B]";
+const goldGrad =
+  "bg-gradient-to-r from-[#FFF3B0] via-[#FFD700] to-[#B8860B]";
 
 const Order = () => {
-  // QR linkdan stol raqamini olish
-  const [tableNumber] = useState(() => getCurrentTable());
-  const isTableOrder = !!tableNumber;
+  // STOL RAQAMI FAQAT URL ORQALI ANIQLANADI
+  const [tableNumber] = useState(() => getTableNumberFromUrl());
+
+  // null bo'lsa oddiy zakaz, raqam bo'lsa QR zakaz
+  const isTableOrder = tableNumber !== null;
 
   const [menus, setMenus] = useState([]);
   const [cart, setCart] = useState([]);
@@ -63,7 +93,10 @@ const Order = () => {
     const fetchMenus = async () => {
       try {
         const res = await axiosInstance.get("/menus");
-        setMenus(Array.isArray(res.data.menus) ? res.data.menus : []);
+
+        setMenus(
+          Array.isArray(res.data.menus) ? res.data.menus : []
+        );
       } catch (err) {
         console.error("Menyuni yuklash xatosi:", err);
         setError("Ma'lumotlarni yuklashda xatolik yuz berdi");
@@ -130,7 +163,10 @@ const Order = () => {
 
           setForm((f) => ({ ...f, address }));
         } catch (err) {
-          console.warn("Manzilni aniqlashda xatolik:", err.message);
+          console.warn(
+            "Manzilni aniqlashda xatolik:",
+            err.message
+          );
 
           setForm((f) => ({
             ...f,
@@ -161,10 +197,11 @@ const Order = () => {
     setTelegramError("");
 
     try {
-      const [{ data: linkData }, { data: botData }] = await Promise.all([
-        axiosInstance.post("/telegram/link"),
-        axiosInstance.get("/telegram/bot-info"),
-      ]);
+      const [{ data: linkData }, { data: botData }] =
+        await Promise.all([
+          axiosInstance.post("/telegram/link"),
+          axiosInstance.get("/telegram/bot-info"),
+        ]);
 
       const token = linkData.token;
       const botUsername = botData.username;
@@ -186,7 +223,11 @@ const Order = () => {
           );
 
           if (data.telegramId) {
-            localStorage.setItem("telegramId", data.telegramId);
+            localStorage.setItem(
+              "telegramId",
+              data.telegramId
+            );
+
             setTelegramLinked(true);
             setTelegramLinking(false);
             clearInterval(intervalId);
@@ -194,6 +235,7 @@ const Order = () => {
           } else if (attempts >= maxAttempts) {
             clearInterval(intervalId);
             setTelegramLinking(false);
+
             setTelegramError(
               "Ulanish vaqti tugadi. Qaytadan urinib ko'ring."
             );
@@ -202,6 +244,7 @@ const Order = () => {
           if (err.response?.status === 404) {
             clearInterval(intervalId);
             setTelegramLinking(false);
+
             setTelegramError(
               "Ulanish vaqti tugadi. Qaytadan urinib ko'ring."
             );
@@ -209,15 +252,21 @@ const Order = () => {
         }
       }, 3000);
     } catch (err) {
+      console.error("Telegram ulanish xatosi:", err);
+
       setTelegramLinking(false);
-      setTelegramError("Telegramga ulanishda xatolik yuz berdi.");
+      setTelegramError(
+        "Telegramga ulanishda xatolik yuz berdi."
+      );
     }
   };
 
   // SAVATGA QO'SHISH
   const addToCart = (menu) => {
     setCart((prev) => {
-      const existing = prev.find((i) => i.menuItem === menu._id);
+      const existing = prev.find(
+        (i) => i.menuItem === menu._id
+      );
 
       if (existing) {
         return prev.map((i) =>
@@ -242,10 +291,16 @@ const Order = () => {
   // SAVATDAN AYIRISH
   const removeFromCart = (menuId) => {
     setCart((prev) => {
-      const existing = prev.find((i) => i.menuItem === menuId);
+      const existing = prev.find(
+        (i) => i.menuItem === menuId
+      );
 
-      if (existing?.quantity === 1) {
-        return prev.filter((i) => i.menuItem !== menuId);
+      if (!existing) return prev;
+
+      if (existing.quantity === 1) {
+        return prev.filter(
+          (i) => i.menuItem !== menuId
+        );
       }
 
       return prev.map((i) =>
@@ -286,14 +341,33 @@ const Order = () => {
   const visibleCategories =
     activeCategory === "Barchasi"
       ? categories
-      : categories.filter((c) => c === activeCategory);
+      : categories.filter(
+          (c) => c === activeCategory
+        );
 
   // BUYURTMA YUBORISH
   const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (cart.length === 0) {
-      return setError("Kamida bitta taom tanlang!");
+      setError("Kamida bitta taom tanlang!");
+      return;
+    }
+
+    if (
+      !isTableOrder &&
+      !form.customerName.trim()
+    ) {
+      setError("Ismingizni kiriting!");
+      return;
+    }
+
+    if (
+      !isTableOrder &&
+      !form.phone.trim()
+    ) {
+      setError("Telefon raqamingizni kiriting!");
+      return;
     }
 
     if (
@@ -301,7 +375,8 @@ const Order = () => {
       form.deliveryType === "delivery" &&
       !form.address.trim()
     ) {
-      return setError("Yetkazish uchun manzil kiritilishi shart!");
+      setError("Yetkazish uchun manzil kiritilishi shart!");
+      return;
     }
 
     setLoading(true);
@@ -314,16 +389,19 @@ const Order = () => {
           ? `Stol ${tableNumber}`
           : form.customerName.trim(),
 
+        // QR buyurtmasida telefon talab qilinmaydi
         phone: isTableOrder
           ? "restoran-mijozi"
           : form.phone.trim(),
 
+        // QR buyurtmasida doim dine-in
         deliveryType: isTableOrder
           ? "dine-in"
           : form.deliveryType,
 
         address:
-          !isTableOrder && form.deliveryType === "delivery"
+          !isTableOrder &&
+          form.deliveryType === "delivery"
             ? form.address.trim()
             : "",
 
@@ -338,7 +416,9 @@ const Order = () => {
 
         totalPrice,
 
-        tableNumber: isTableOrder ? tableNumber : null,
+        tableNumber: isTableOrder
+          ? tableNumber
+          : null,
 
         location: location || {
           type: "Point",
@@ -348,7 +428,8 @@ const Order = () => {
         paymentStatus: "pending",
         paymentMethod: "cash",
 
-        telegramId: localStorage.getItem("telegramId") || null,
+        telegramId:
+          localStorage.getItem("telegramId") || null,
       };
 
       await axiosInstance.post("/orders", orderData);
@@ -358,18 +439,30 @@ const Order = () => {
       setForm({
         customerName: "",
         phone: "",
-        deliveryType: isTableOrder ? "dine-in" : "takeaway",
+        deliveryType: isTableOrder
+          ? "dine-in"
+          : "takeaway",
         address: "",
         note: "",
       });
 
+      setLocation(null);
+      setLocationError("");
+
       setSuccess(true);
-      setTimeout(() => setSuccess(false), 5000);
+
+      setTimeout(() => {
+        setSuccess(false);
+      }, 5000);
     } catch (err) {
-      console.error("Buyurtma yuborish xatosi:", err);
+      console.error(
+        "Buyurtma yuborish xatosi:",
+        err
+      );
 
       setError(
-        err.response?.data?.message || "Xatolik yuz berdi"
+        err.response?.data?.message ||
+          "Xatolik yuz berdi"
       );
     } finally {
       setLoading(false);
@@ -515,7 +608,9 @@ const Order = () => {
                     ))}
 
                     <div className="pt-3 flex justify-between items-center font-black text-lg">
-                      <span className="text-gray-200">Jami:</span>
+                      <span className="text-gray-200">
+                        Jami:
+                      </span>
 
                       <span className="text-[#FFD700] text-xl [text-shadow:0_0_14px_rgba(255,215,0,0.5)]">
                         {totalPrice.toLocaleString()} so'm
@@ -555,7 +650,9 @@ const Order = () => {
                 {/* QR BO'LMASA ISM INPUTI */}
                 {!isTableOrder && (
                   <div>
-                    <label className={labelCls}>Ism</label>
+                    <label className={labelCls}>
+                      Ism
+                    </label>
 
                     <input
                       name="customerName"
@@ -577,7 +674,9 @@ const Order = () => {
                 {!isTableOrder && (
                   <>
                     <div>
-                      <label className={labelCls}>Telefon</label>
+                      <label className={labelCls}>
+                        Telefon
+                      </label>
 
                       <input
                         name="phone"
@@ -599,7 +698,9 @@ const Order = () => {
                     </div>
 
                     <div>
-                      <label className={labelCls}>Tur</label>
+                      <label className={labelCls}>
+                        Tur
+                      </label>
 
                       <div className="grid grid-cols-2 gap-2">
                         {[
@@ -675,7 +776,9 @@ const Order = () => {
 
                 {/* IZOH */}
                 <div>
-                  <label className={labelCls}>Izoh</label>
+                  <label className={labelCls}>
+                    Izoh
+                  </label>
 
                   <input
                     name="note"
@@ -724,7 +827,7 @@ const Order = () => {
                   )}
                 </div>
 
-                {/* ZAKAZ BERISH */}
+                {/* ZAKAZ BERISH - QRDA HAM KO'RINADI */}
                 <button
                   type="submit"
                   disabled={loading || cart.length === 0}
@@ -733,7 +836,9 @@ const Order = () => {
                   <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000"></span>
 
                   <span className="relative z-10">
-                    {loading ? "⏳ Yuborilmoqda..." : "🛒 Zakaz Berish"}
+                    {loading
+                      ? "⏳ Yuborilmoqda..."
+                      : "🛒 Zakaz Berish"}
                   </span>
                 </button>
               </form>
@@ -816,7 +921,9 @@ const Order = () => {
 
                             <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent"></div>
 
-                            <span className={`absolute bottom-1.5 left-1.5 px-2.5 py-1 rounded-lg ${goldGrad} text-black text-xs sm:text-sm font-black shadow-[0_0_12px_rgba(255,215,0,0.6)]`}>
+                            <span
+                              className={`absolute bottom-1.5 left-1.5 px-2.5 py-1 rounded-lg ${goldGrad} text-black text-xs sm:text-sm font-black shadow-[0_0_12px_rgba(255,215,0,0.6)]`}
+                            >
                               {Number(menu.price).toLocaleString()} so'm
                             </span>
 
@@ -848,7 +955,9 @@ const Order = () => {
                               <div className="mt-3 flex items-center justify-between gap-2">
                                 <button
                                   type="button"
-                                  onClick={() => removeFromCart(menu._id)}
+                                  onClick={() =>
+                                    removeFromCart(menu._id)
+                                  }
                                   className="w-9 h-9 rounded-lg bg-red-500/25 border border-red-400/60 text-red-300 font-black text-lg hover:bg-red-500 hover:text-white transition-all hover:scale-110"
                                 >
                                   −

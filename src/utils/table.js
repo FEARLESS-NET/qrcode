@@ -1,20 +1,31 @@
-const STORAGE_KEY = "currentTable";
 
-// QR linkdan (?table=N) stol raqamini o'qiydi.
-// URL da stol bo'lmasa, oldin saqlangan raqamni qaytaradi.
+/**
+ * QR TABLE DETECTION
+ * Stol raqami faqat URL dagi ?table=N orqali aniqlanadi.
+ * Oddiy /order sahifasida stol raqami bo'lmaydi.
+ */
+
 export const getCurrentTable = () => {
-  const raw = new URLSearchParams(window.location.search).get("table");
-  const fromUrl = Number(raw);
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get("table");
 
-  if (Number.isInteger(fromUrl) && fromUrl > 0) {
-    localStorage.setItem(STORAGE_KEY, String(fromUrl));
-    return fromUrl;
+  if (!raw || !/^\d+$/.test(raw)) {
+    localStorage.removeItem("currentTable");
+    return null;
   }
 
-  const saved = Number(localStorage.getItem(STORAGE_KEY));
-  return Number.isInteger(saved) && saved > 0 ? saved : null;
+  const tableNumber = Number(raw);
+
+  if (!Number.isSafeInteger(tableNumber) || tableNumber <= 0) {
+    localStorage.removeItem("currentTable");
+    return null;
+  }
+
+  localStorage.setItem("currentTable", String(tableNumber));
+
+  return tableNumber;
 };
 
 export const clearCurrentTable = () => {
-  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem("currentTable");
 };

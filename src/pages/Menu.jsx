@@ -32,14 +32,36 @@ const Menu = () => {
 
   // QR orqali kelgan stol raqamini tekshirish
   // Masalan: /menu?table=4 -> /order?table=4
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const table = params.get("table");
+  const params = new URLSearchParams(window.location.search);
+  const rawTable = params.get("table");
 
-    if (table && /^\d+$/.test(table) && Number(table) > 0) {
-      navigate(`/order?table=${table}`, { replace: true });
+  const tableNumber =
+    rawTable && /^\d+$/.test(rawTable)
+      ? Number(rawTable)
+      : null;
+
+  const isValidTable =
+    Number.isSafeInteger(tableNumber) &&
+    tableNumber > 0;
+
+  // QR orqali kirilganda stol raqamini yo'qotmasdan Order sahifasiga o'tish
+  useEffect(() => {
+    if (isValidTable) {
+      navigate(`/order?table=${tableNumber}`, {
+        replace: true,
+      });
     }
-  }, [navigate]);
+  }, [navigate, isValidTable, tableNumber]);
+
+  // BUYURTMA SAHIFASIGA O'TISH
+  // QR bo'lsa stol raqamini saqlaydi, oddiy kirishda /order ochiladi
+  const goToOrder = () => {
+    if (isValidTable) {
+      navigate(`/order?table=${tableNumber}`);
+    } else {
+      navigate("/order");
+    }
+  };
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["menus"],
@@ -54,8 +76,11 @@ const Menu = () => {
   const groupedMenus = useMemo(() => {
     return menus.reduce((acc, menu) => {
       const category = menu.category || "Boshqa";
+
       if (!acc[category]) acc[category] = [];
+
       acc[category].push(menu);
+
       return acc;
     }, {});
   }, [menus]);
@@ -69,15 +94,21 @@ const Menu = () => {
           ? `${imagePath}&fm=webp`
           : `${imagePath}?fm=webp`;
       }
+
       return imagePath;
     }
 
-    return `${BASE_URL}${imagePath}`;
+    if (imagePath.startsWith("/uploads/")) {
+      return `${BASE_URL}${imagePath}`;
+    }
+
+    return `${BASE_URL}/${imagePath}`;
   };
 
   const SkeletonCard = () => (
     <div className="overflow-hidden bg-black/60 border border-[#FFD700]/30 rounded-2xl h-[230px] animate-pulse">
       <div className="h-28 sm:h-36 bg-gradient-to-br from-[#FFD700]/20 via-transparent to-[#B8860B]/20"></div>
+
       <div className="p-3 space-y-3">
         <div className="h-4 bg-[#FFD700]/20 rounded-full w-3/4"></div>
         <div className="h-3 bg-white/10 rounded-full w-full"></div>
@@ -92,7 +123,11 @@ const Menu = () => {
           <p className="text-red-400 text-2xl font-bold">
             ❌ Xatolik yuz berdi
           </p>
-          <p className="text-gray-400 mt-2">{error.message}</p>
+
+          <p className="text-gray-400 mt-2">
+            {error.message}
+          </p>
+
           <button
             onClick={() => window.location.reload()}
             className="mt-4 px-6 py-2 rounded-xl bg-[#FFD700]/20 border border-[#FFD700]/50 text-[#FFD700] hover:bg-[#FFD700] hover:text-black transition-all"
@@ -106,6 +141,7 @@ const Menu = () => {
 
   return (
     <div className="relative w-full overflow-hidden text-white font-display">
+
       {/* FON */}
       <div className="fixed inset-0 z-0 overflow-hidden">
         <img
@@ -116,6 +152,7 @@ const Menu = () => {
         />
 
         <div className="absolute inset-0 bg-gradient-to-br from-black/90 via-black/75 to-black/90"></div>
+
         <div className="absolute inset-0 bg-gradient-to-tr from-[#FFD700]/10 via-transparent to-[#B8860B]/10"></div>
 
         {[...Array(18)].map((_, i) => (
@@ -150,6 +187,7 @@ const Menu = () => {
       </div>
 
       <div className="relative z-10 max-w-7xl mx-auto px-3 sm:px-4 py-24 sm:py-28">
+
         {/* HERO */}
         <div className="relative h-56 sm:h-80 rounded-[28px] sm:rounded-[40px] overflow-hidden border border-[#FFD700]/40 mb-10 sm:mb-14 shadow-[0_0_60px_rgba(255,215,0,0.15)]">
           <img
@@ -183,19 +221,26 @@ const Menu = () => {
           </div>
 
           <div className="absolute top-3 left-3 w-10 h-10 sm:w-14 sm:h-14 border-t-2 border-l-2 border-[#FFD700]/60 rounded-tl-2xl"></div>
+
           <div className="absolute top-3 right-3 w-10 h-10 sm:w-14 sm:h-14 border-t-2 border-r-2 border-[#FFD700]/60 rounded-tr-2xl"></div>
+
           <div className="absolute bottom-3 left-3 w-10 h-10 sm:w-14 sm:h-14 border-b-2 border-l-2 border-[#FFD700]/60 rounded-bl-2xl"></div>
+
           <div className="absolute bottom-3 right-3 w-10 h-10 sm:w-14 sm:h-14 border-b-2 border-r-2 border-[#FFD700]/60 rounded-br-2xl"></div>
         </div>
 
         {/* TUGMALAR */}
         <div className="flex flex-col sm:flex-row gap-3 sm:gap-5 justify-center mb-10 sm:mb-14">
+
           <button
-            onClick={() => navigate("/order")}
+            onClick={goToOrder}
             className="group relative overflow-hidden px-10 py-3.5 sm:px-12 sm:py-4 rounded-2xl bg-gradient-to-r from-[#FFF3B0] via-[#FFD700] to-[#B8860B] text-black font-display font-bold text-sm uppercase tracking-[0.2em] transition-all hover:scale-105 hover:shadow-[0_0_50px_rgba(255,215,0,0.6)] active:scale-95"
           >
             <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/40 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000"></span>
-            <span className="relative">🛒 Online Zakaz</span>
+
+            <span className="relative">
+              🛒 Online Zakaz
+            </span>
           </button>
 
           <button
@@ -219,7 +264,10 @@ const Menu = () => {
           </div>
         ) : (
           Object.keys(groupedMenus).map((category, catIdx) => (
-            <section key={category} className="mb-12 sm:mb-16">
+            <section
+              key={category}
+              className="mb-12 sm:mb-16"
+            >
               <div className="flex items-center gap-3 sm:gap-5 mb-5 pb-3 border-b border-[#FFD700]/40">
                 <span className="category-mark">
                   {String(catIdx + 1).padStart(2, "0")}
@@ -245,7 +293,8 @@ const Menu = () => {
                         alt={menu.name}
                         className="h-full w-full object-cover transition-all duration-700 group-hover:scale-110"
                         onError={(e) => {
-                          e.target.src = NO_IMAGE_URL;
+                          e.currentTarget.onerror = null;
+                          e.currentTarget.src = NO_IMAGE_URL;
                         }}
                       />
 
@@ -266,7 +315,7 @@ const Menu = () => {
                       </p>
 
                       <button
-                        onClick={() => navigate("/order")}
+                        onClick={goToOrder}
                         className="mt-3 w-full py-2 rounded-lg bg-gradient-to-r from-[#FFF3B0] via-[#FFD700] to-[#B8860B] text-black text-xs sm:text-sm font-black uppercase tracking-widest transition-all hover:shadow-[0_0_20px_rgba(255,215,0,0.7)] active:scale-95"
                       >
                         Buyurtma
