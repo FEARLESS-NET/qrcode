@@ -792,21 +792,23 @@ const Admin = () => {
 
                         <div className="flex flex-col gap-2 items-start">
                           {o.status === "pending" && (
-                            <button onClick={() => updateOrderStatus(o._id, "confirmed")} className="px-6 py-2.5 rounded-xl bg-green-500/20 border border-green-400/60 text-green-300 text-sm font-extrabold hover:bg-green-500 hover:text-black transition-all whitespace-nowrap">✅ Qabul</button>
-                          )}
-                          {o.status !== "cancelled" && o.status !== "ready" && (
-                            <button onClick={() => updateOrderStatus(o._id, "cancelled")} className="px-6 py-2.5 rounded-xl bg-red-500/20 border border-red-400/60 text-red-300 text-sm font-extrabold hover:bg-red-500 hover:text-white transition-all whitespace-nowrap">❌ Bekor</button>
+                            <button
+                              onClick={() => updateOrderStatus(o._id, "confirmed")}
+                              className="px-6 py-2.5 rounded-xl bg-green-500/20 border border-green-400/60 text-green-300 text-sm font-extrabold hover:bg-green-500 hover:text-black transition-all whitespace-nowrap"
+                            >
+                              ✅ Qabul qilish
+                            </button>
                           )}
 
-                          {o.status === "ready" && (
+                          {o.status === "confirmed" && (
                             <button
                               onClick={() => handlePrintReceipt(o._id)}
-                              className="px-6 py-2.5 rounded-xl bg-[#FFD700]/20 border border-[#FFD700]/60 text-[#FFD700] text-sm font-extrabold hover:bg-[#FFD700] hover:text-black transition-all whitespace-nowrap flex items-center gap-2 animate-pulse"
+                              className="px-6 py-2.5 rounded-xl bg-[#FFD700]/20 border border-[#FFD700]/60 text-[#FFD700] text-sm font-extrabold hover:bg-[#FFD700] hover:text-black transition-all whitespace-nowrap flex items-center gap-2"
                             >
                               🧾 Chek chiqarish
                             </button>
                           )}
-                        </div>
+                          </div>
                       </div>
                     </div>
                   );
